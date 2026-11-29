@@ -1200,7 +1200,7 @@ class CampusRepository {
   }
 
   /** Loads everything again (used right after the first password is chosen, when the account becomes active). */
-  suspend fun syncNow() { pullNow() }
+  suspend fun reloadAfterPasswordChange() { pullNow() }
 
   private suspend fun pullNow() {
     pullMutex.withLock {

@@ -108,6 +108,7 @@ import com.willykez.campconnect.ui.screens.MaterialsScreen
 import com.willykez.campconnect.ui.screens.ProcessedDocumentsScreen
 import com.willykez.campconnect.ui.screens.NotificationsScreen
 import com.willykez.campconnect.ui.screens.ProfileScreen
+import com.willykez.campconnect.ui.screens.ReportsScreen
 import com.willykez.campconnect.ui.screens.SubmissionsScreen
 import com.willykez.campconnect.ui.screens.TimetableScreen
 import com.willykez.campconnect.ui.theme.CampusConnectTheme

@@ -159,7 +159,7 @@ class CampusViewModel(
   suspend fun setFirstPassword(newPassword: String): String? =
     when (val r = repository.auth.setFirstPassword(newPassword)) {
       is AuthOutcome.PasswordChanged -> {
-        repository.syncNow()
+        repository.reloadAfterPasswordChange()
         showMessage(t("Your password is set. Welcome!", "Nenosiri lako limewekwa. Karibu!"))
         null
       }
