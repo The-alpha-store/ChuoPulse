@@ -88,8 +88,8 @@ fun TimetableAssistantCard(viewModel: CampusViewModel, onOpen: () -> Unit) {
       }
       Text(
         text = viewModel.t(
-          "Upload a timetable or course list (PDF, Word, Excel, CSV or a photo). The AI proposes the programmes, courses, lecturers and weekly sessions. You review and fix everything before it is added.",
-          "Pakia ratiba au orodha ya kozi (PDF, Word, Excel, CSV au picha). AI inapendekeza programu, kozi, wahadhiri na vipindi. Unakagua na kurekebisha kabla ya kuongezwa."
+          "Upload a timetable. A calendar file (.ics from Google Calendar) or a table with Day, Time, Course Code, Course Name, Venue is read at once, without the AI. Other files (PDF, Word, Excel, CSV or a photo) are read by the AI. You review and fix everything before it is added.",
+          "Pakia ratiba. Faili la kalenda (.ics kutoka Google Calendar) au jedwali lenye Siku, Muda, Msimbo wa Somo, Jina la Somo, Ukumbi husomwa mara moja, bila AI. Mafaili mengine (PDF, Word, Excel, CSV au picha) husomwa na AI. Unakagua na kurekebisha kabla ya kuongezwa."
         ),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -132,7 +132,7 @@ fun TimetableAssistantScreen(viewModel: CampusViewModel, onClose: () -> Unit) {
           }
         }
         when (val p = phase) {
-          is AssistantPhase.Idle -> IdleView(viewModel) { picker.launch(DocumentKind.pickerMimeTypes) }
+          is AssistantPhase.Idle -> IdleView(viewModel) { picker.launch(DocumentKind.pickerMimeTypes + arrayOf("text/calendar", "application/ics", "application/octet-stream")) }
           is AssistantPhase.Working -> WorkingView(p.label)
           is AssistantPhase.Review -> ReviewView(viewModel, p.proposal, p.fileName)
           is AssistantPhase.Done -> DoneView(viewModel, p, close)

@@ -1065,3 +1065,79 @@ private fun MfaPage(
   Spacer(modifier = Modifier.height(16.dp))
   PrimaryAction(viewModel.t("Verify", "Thibitisha"), code.length == 6, "mfa_verify_btn") { onSubmit(code) }
 }
+
+/**
+ * Shown after signing in with a STARTING password (given by an administrator): the person chooses their own.
+ * The server keeps the account locked until this is done, so there is nothing else to open.
+ */
+@Composable
+fun FirstPasswordScreen(viewModel: CampusViewModel) {
+  val user by viewModel.currentUser.collectAsState()
+  val scope = androidx.compose.runtime.rememberCoroutineScope()
+  var password by remember { mutableStateOf("") }
+  var confirm by remember { mutableStateOf("") }
+  var error by remember { mutableStateOf<String?>(null) }
+  var busy by remember { mutableStateOf(false) }
+
+  val canSubmit = password.isNotEmpty() && confirm.isNotEmpty() && !busy
+  val submit: () -> Unit = {
+    if (password != confirm) {
+      error = viewModel.t("The two passwords are not the same.", "Manenosiri mawili hayafanani.")
+    } else {
+      busy = true
+      error = null
+      scope.launch {
+        error = viewModel.setFirstPassword(password)
+        busy = false
+      }
+    }
+  }
+
+  Box(
+    modifier = Modifier
+      .fillMaxSize()
+      .background(Brush.verticalGradient(listOf(BrandDeep, BrandPrimary)))
+      .testTag("first_password")
+  ) {
+    Column(
+      modifier = Modifier.fillMaxSize().systemBarsPadding().verticalScroll(rememberScrollState()).padding(20.dp),
+      horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+      Spacer(Modifier.height(12.dp))
+      AuthHeader(viewModel, compact = true)
+      Spacer(Modifier.height(20.dp))
+      Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(22.dp)) {
+          PageTitle(
+            viewModel.t("Choose your own password", "Chagua nenosiri lako mwenyewe"),
+            viewModel.t(
+              "Hello ${user.fullName.substringBefore(' ')}. You signed in with a starting password. Choose a password that only you know. You will use it from now on.",
+              "Habari ${user.fullName.substringBefore(' ')}. Umeingia kwa nenosiri la kuanzia. Chagua nenosiri unalolijua wewe tu. Utalitumia kuanzia sasa."
+            )
+          )
+          AuthField(
+            password, { password = it; error = null }, viewModel.t("New password", "Nenosiri jipya"), "first_password_new",
+            icon = Icons.Default.Lock, keyboard = KeyboardType.Password, isPassword = true
+          )
+          PasswordHint(viewModel, password, user.email)
+          Spacer(Modifier.height(10.dp))
+          AuthField(
+            confirm, { confirm = it; error = null }, viewModel.t("Repeat new password", "Rudia nenosiri jipya"), "first_password_confirm",
+            icon = Icons.Default.Lock, keyboard = KeyboardType.Password, isPassword = true,
+            imeAction = ImeAction.Done, onDone = { if (canSubmit) submit() }
+          )
+          ErrorLine(error)
+          Spacer(Modifier.height(16.dp))
+          PrimaryAction(
+            if (busy) viewModel.t("Saving…", "Inahifadhi…") else viewModel.t("Save and continue", "Hifadhi na endelea"),
+            canSubmit, "first_password_save"
+          ) { submit() }
+          Spacer(Modifier.height(6.dp))
+          TextButton(onClick = { viewModel.signOut() }, modifier = Modifier.align(Alignment.CenterHorizontally).testTag("first_password_signout")) {
+            Text(viewModel.t("Sign out", "Toka"))
+          }
+        }
+      }
+    }
+  }
+}

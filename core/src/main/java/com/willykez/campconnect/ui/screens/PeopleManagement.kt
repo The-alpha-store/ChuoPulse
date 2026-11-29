@@ -476,6 +476,14 @@ private fun EditPersonSheet(
   )
 }
 
+/** A readable, hard-to-guess starting password such as K7MQ-X2PF. Each person gets their own; they must replace it at first sign-in. */
+internal fun generateStartingPassword(): String {
+  val chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+  val r = java.security.SecureRandom()
+  fun block() = (1..4).map { chars[r.nextInt(chars.length)] }.joinToString("")
+  return block() + "-" + block()
+}
+
 internal fun generatePassword(): String {
   val chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789"
   val r = java.security.SecureRandom()
@@ -492,7 +500,7 @@ private fun ResetPasswordSheet(viewModel: CampusViewModel, name: String, error: 
     Spacer(Modifier.height(8.dp))
     SheetField(pw, { pw = it }, viewModel.t("New password (8+ characters)", "Nenosiri jipya (herufi 8+)"), "reset_pw_field", password = true, startVisible = true)
     Spacer(Modifier.height(8.dp))
-    OutlinedButton(onClick = { pw = generatePassword() }, shape = RoundedCornerShape(12.dp), modifier = Modifier.testTag("reset_pw_generate")) {
+    OutlinedButton(onClick = { pw = generateStartingPassword() }, shape = RoundedCornerShape(12.dp), modifier = Modifier.testTag("reset_pw_generate")) {
       Icon(Icons.Default.AutoAwesome, null); Spacer(Modifier.width(8.dp)); Text(viewModel.t("Generate one", "Tengeneza"))
     }
     Text(viewModel.t("Give it to the person privately. They can change it in their profile.", "Mpe mhusika kwa siri. Anaweza kuibadilisha kwenye wasifu wake."),

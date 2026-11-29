@@ -27,7 +27,8 @@ object TimetableTableParser {
   )
   private val STOP = setOf("of", "in", "and", "the", "for", "bsc", "ba", "bed", "beng", "msc", "bachelor", "diploma", "certificate", "degree", "with", "honours")
 
-  private class Row(val day: Int?, val start: String, val end: String, val code: String, val name: String, val venue: String)
+  /** One class slot read from a file. [lecturer] is only filled by sources that name one (calendar files). */
+  internal class Row(val day: Int?, val start: String, val end: String, val code: String, val name: String, val venue: String, val lecturer: String = "")
 
   private fun dayOf(cell: String): Int? = DAYS[cell.trim().trimEnd(':', '.', ',').lowercase()]
 
@@ -167,18 +168,11 @@ object TimetableTableParser {
 
   /** Returns the proposal in the assistant's JSON shape, or null when the text is not in this format. */
   fun parse(text: String, ctx: CatalogContext): JSONObject? {
-    val known = ctx.courses.associateBy { normal(it) }
-    val teaching = ctx.teaching.mapKeys { it.key.uppercase() }
-    val sessions = JSONArray()
-    val newCourses = LinkedHashMap<String, Pair<String, String>>()   // code -> (title, programme)
-    val rooms = LinkedHashSet<String>()
-    val warnings = ArrayList<String>()
-    val seen = HashSet<String>()
-    val multi = LinkedHashSet<String>()
+    if (IcsTimetableParser.looksLikeCalendar(text)) return IcsTimetableParser.parse(text, ctx)
+    val rows = ArrayList<Row>()
     val headings = StringBuilder()
     var currentDay: Int? = null
     var skipped = 0
-    var parsed = 0
 
     for ((lineNo, line) in text.lines().withIndex()) {
       val l = line.trim()
@@ -200,6 +194,28 @@ object TimetableTableParser {
         else if (cells.size == 1 && l.length in 6..80) headings.append(l).append(' ')
         continue
       }
+      rows += row
+    }
+    return build(rows, headings.toString(), skipped, ctx)
+  }
+
+  /**
+   * Turns the slots into the assistant's JSON: known courses are matched by code, new ones are added with the name from the
+   * file and a detected programme, and the lecturer is the one named in the file or the single lecturer of that course.
+   */
+  internal fun build(slots: List<Row>, headings: String, skippedIn: Int, ctx: CatalogContext): JSONObject? {
+    val known = ctx.courses.associateBy { normal(it) }
+    val teaching = ctx.teaching.mapKeys { it.key.uppercase() }
+    val sessions = JSONArray()
+    val newCourses = LinkedHashMap<String, Pair<String, String>>()   // code -> (title, programme)
+    val rooms = LinkedHashSet<String>()
+    val warnings = ArrayList<String>()
+    val seen = HashSet<String>()
+    val multi = LinkedHashSet<String>()
+    var skipped = skippedIn
+    var parsed = 0
+
+    for (row in slots) {
       val code = known[normal(row.code)] ?: normal(row.code)
       val day = row.day
       if (day == null) { skipped++; continue }
@@ -211,9 +227,11 @@ object TimetableTableParser {
       }
       val title = ctx.titles[code].orEmpty().ifBlank { row.name }
       val lecturers = teaching[code.uppercase()].orEmpty()
-      val lecturerName = if (lecturers.size == 1) lecturers[0].name else ""
-      if (lecturers.size > 1) multi += code
-      val lower = (row.name + " " + title).lowercase()
+      val given = row.lecturer.trim()
+      val matched = if (given.isNotEmpty()) (TimetableLogic.match(given, ctx.lecturers) as? LecturerMatch.Found)?.ref?.name else null
+      val lecturerName = matched ?: if (lecturers.size == 1) lecturers[0].name else given
+      if (matched == null && given.isEmpty() && lecturers.size > 1) multi += code
+      val lower = (row.name + " " + title + " " + row.venue).lowercase()
       val kind = when {
         "lab" in lower || "practical" in lower -> "lab"
         "tutorial" in lower -> "tutorial"
@@ -228,14 +246,16 @@ object TimetableTableParser {
     }
     if (parsed == 0) return null
 
-    // Programme of each new course: named in the file's heading, else by its code letters, else by the programme's initials.
-    val headingProgramme = fromHeading(headings.toString(), ctx.programmes)
+    // Programme of each new course: named in the file's heading, else by its code letters, else by the programme's initials,
+    // else the campus's only programme.
+    val headingProgramme = fromHeading(headings, ctx.programmes)
     val coursesJson = JSONArray()
     val undetected = ArrayList<String>()
     for ((code, info) in newCourses) {
       val programme = headingProgramme
         ?: byPrefix(code, ctx.programmeCourses)
         ?: byInitials(code, ctx.programmes)
+        ?: ctx.programmes.singleOrNull()
         ?: ""
       if (programme.isBlank()) undetected += code
       coursesJson.put(JSONObject().put("code", code).put("title", info.first).put("programme", programme))
@@ -246,7 +266,7 @@ object TimetableTableParser {
     if (multi.isNotEmpty()) {
       warnings += "${multi.joinToString(", ")} have more than one lecturer. Choose the lecturer for each of their sessions."
     }
-    if (skipped > 0) warnings += "$skipped lines were skipped because they did not match Day, Time, Course Code, Course Name, Venue."
+    if (skipped > 0) warnings += "$skipped lines or events were skipped because they did not match Day, Time, Course Code, Course Name, Venue."
 
     return JSONObject()
       .put("programmes", JSONArray())

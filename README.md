@@ -44,7 +44,7 @@ All four use the same Supabase project and the **same accounts**: one email and 
 
 ## Deploy the backend
 
-Run the **Deploy backend** workflow (or `supabase db push` and `supabase functions deploy <name>`;
+Run the **Deploy backend** workflow (or `supabase db push --remote` and `supabase functions deploy <name>`;
 `confirm-signup` needs `--no-verify-jwt`). Then:
 
 * Run `supabase/diagnostics.sql`: checks 1-4 must return no rows.
@@ -77,7 +77,7 @@ supabase db push
 ```
 
 `20261021000000`, `20261030000000` and `20261104000000` keep their numbers, so they stay recorded as applied.
-A brand-new project needs nothing special: `supabase db push` applies all five in order.
+A brand-new project needs nothing special: `supabase db push --remote` applies all five in order.
 `20261109000000_remove_quizzes.sql` deletes the old quiz tables and their data on an existing project.
 
 ## App manager
@@ -103,3 +103,41 @@ Repository secrets: `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_ACCESS_TOKEN`
 The server enforces campus membership, account approval, enrolment, audience and role through row-level security on
 every query; the app only filters for convenience. Never put the service-role key, database password or access token in
 the app, in `.env` or in Git. The session is stored encrypted with the Android Keystore; app backup is off.
+
+
+## Reports (PDF), timetable import and the student list
+
+* **Reports (PDF)** is in the top-bar menu of the Admin, Lecturer and Student apps. The engine is `data/reports/PdfReport.kt`
+  (Android's own `PdfDocument`, no library); the layouts and filters are in `ReportBuilder.kt`; the screen is `ReportsScreen.kt`.
+  * Campus administrator: students by programme, lecturers by department, all programmes, all departments, all users, campus timetable.
+    Filters: programme, course and sex.
+  * Lecturer: *My students* (also listed on screen), *My courses* (with student counts) and *My timetable*.
+  * Student: *My timetable* and *My courses*.
+* Who may see which people is decided in the database by `public.report_people()` (migration `20261128000000_reports_and_roster.sql`):
+  a campus administrator gets their own campus, a lecturer only the students of the courses and programmes they teach.
+  The migration also adds `profiles.sex` and `set_my_sex`, `admin_set_sex`, `admin_set_sex_by_email`.
+* **Sex** is set by the person (Reports screen), by the administrator (edit a person) or in bulk add
+  (`name, number, email, F` or `M`, optionally followed by a password).
+* **Timetable import**: a file (CSV, Excel, Word, PDF) with rows `Day, Time, Course Code, Course Name, Venue` is read by
+  `TimetableTableParser` without the AI. New course codes are added with the name from the file and their programme is detected
+  (programme named in the heading, else the code letters, else the programme's initials). The result goes through the same review,
+  clash checks and apply steps as the AI import. Files that are not in this format still go to the AI.
+
+## Starting passwords (first sign-in)
+
+* A password an administrator (or the app manager) sets for someone is only a **starting password**: when an account is created
+  (single add, bulk add, or a campus's first administrator) or a password is reset, the Edge Functions call
+  `mark_starting_password()` (migration `20261129000000_starting_passwords.sql`).
+* On the first sign-in the app shows **Choose your own password** (`FirstPasswordScreen`). Until that is done the database treats the
+  account as not active (`is_active`, `is_student`, `is_lecturer`, `is_admin` are false), so the starting password opens nothing else.
+  `complete_password_change()` only clears the mark when the stored hash really changed; the person cannot clear the mark themselves
+  (`protect_profile_columns` guards it), and nobody can read `password_starts`.
+* **Bulk add** gives every person a different starting password (like `K7MQ-X2PF`), can import an Excel/CSV/Word list (a header row
+  `Name, Number, Email, Sex, Password` fixes the column order) and ends with a printable **Starting passwords** PDF.
+* After deploying, redeploy the Edge Functions (the Deploy backend workflow does it) so they mark new passwords.
+
+## Calendar (.ics) timetable import
+
+Import a calendar file such as a Google Calendar export in the timetable assistant. Each event is a class, written as
+`CODE - Course name (Lecturer) | Venue`: the day comes from the weekly repeat rule (BYDAY) or the event's date, the times are the
+event's, and UTC times move to the calendar's own zone. Events with no course code are skipped and counted.

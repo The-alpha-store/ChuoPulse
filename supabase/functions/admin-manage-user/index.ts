@@ -85,7 +85,10 @@ Deno.serve(async (req) => {
       const { error } = await admin.auth.admin.updateUserById(userId, { password, email_confirm: true })
       if (error) return json(400, { error: 'reset_failed', detail: error.message })
       await endSessions()   // whoever held the old password is signed out everywhere
-      return json(200, { ok: true })
+      // A password set by someone else is only a starting password: the person chooses their own at next sign-in.
+      const { error: markError } = await admin.rpc('mark_starting_password', { p_user: userId })
+      if (markError) console.error('mark_starting_password failed', markError.message)
+      return json(200, { ok: true, must_change_password: !markError })
     }
     case 'update_login': {
       const email = str('email').toLowerCase()

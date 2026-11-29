@@ -41,6 +41,7 @@ enum class AuthError {
   NUMBER_TAKEN,
   PROGRAMME_REQUIRED,
   PASSWORD_WEAK,
+  PASSWORD_SAME,
   WRONG_CREDENTIALS,
   ACCOUNT_NOT_ACTIVE,
   CODE_WRONG,
@@ -300,7 +301,8 @@ class AuthRepository(
       requestedRole = requested,
       isPlatformAdmin = platform,
       isClassRep = row.optBoolean("is_class_rep"),
-      sex = row.text("sex")
+      sex = row.text("sex"),
+      mustChangePassword = row.optBoolean("must_change_password")
     )
   }
 
@@ -323,6 +325,9 @@ class AuthRepository(
     return r
   }
 
+  // The password typed at sign-in, kept in memory only so the first-password step can refuse "new = starting".
+  private var enteredPassword: String? = null
+
   suspend fun liveSignIn(identifier: String, password: String): AuthOutcome {
     val email = normalizeEmail(identifier)
     if (!EMAIL_REGEX.matches(email)) return AuthOutcome.Failure(AuthError.USE_EMAIL)
@@ -333,7 +338,33 @@ class AuthRepository(
         else -> AuthOutcome.Failure(AuthError.WRONG_CREDENTIALS)
       }
     }
+    enteredPassword = password
     return finishLiveSignIn(safeJson(r))
+  }
+
+  /**
+   * The person signed in with a starting password and now chooses their own. The server keeps the account locked
+   * (nothing is active) until complete_password_change confirms the password really changed.
+   */
+  suspend fun setFirstPassword(newPassword: String): AuthOutcome {
+    val id = _session.value?.userId ?: return AuthOutcome.Failure(AuthError.WRONG_CREDENTIALS)
+    val profile = _accounts.value[id]?.profile ?: return AuthOutcome.Failure(AuthError.WRONG_CREDENTIALS)
+    if (!checkPassword(newPassword, profile.email).acceptable) return AuthOutcome.Failure(AuthError.PASSWORD_WEAK)
+    if (newPassword == enteredPassword) return AuthOutcome.Failure(AuthError.PASSWORD_SAME)
+    var access = liveAccess ?: return AuthOutcome.Failure(AuthError.WRONG_CREDENTIALS)
+    var u = try { Backend.client.updatePassword(access, newPassword) } catch (e: Exception) { return AuthOutcome.Failure(AuthError.NETWORK) }
+    if (u.code == 401) {
+      access = refreshAccessToken() ?: return AuthOutcome.Failure(AuthError.CODE_EXPIRED)
+      u = try { Backend.client.updatePassword(access, newPassword) } catch (e: Exception) { return AuthOutcome.Failure(AuthError.NETWORK) }
+    }
+    if (!u.isSuccessful) return AuthOutcome.Failure(if (u.code >= 500 || u.code == 0) AuthError.NETWORK else AuthError.PASSWORD_WEAK)
+    val done = try { Backend.client.rpc("complete_password_change", JSONObject(), access) } catch (e: Exception) { return AuthOutcome.Failure(AuthError.NETWORK) }
+    if (!done.isSuccessful) return AuthOutcome.Failure(AuthError.NETWORK)
+    enteredPassword = null
+    putAccount(Account(profile = profile.copy(mustChangePassword = false), emailVerified = true))
+    lastProfileRow?.put("must_change_password", false)
+    persistSession()
+    return AuthOutcome.PasswordChanged
   }
 
   suspend fun liveSignUp(

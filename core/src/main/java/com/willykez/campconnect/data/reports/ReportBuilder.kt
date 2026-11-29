@@ -27,6 +27,9 @@ data class ReportFilter(val programme: String? = null, val course: String? = nul
 
 enum class ReportKind { STUDENTS_BY_PROGRAMME, LECTURERS, PROGRAMMES, DEPARTMENTS, ALL_USERS, MY_STUDENTS, TIMETABLE, MY_COURSES, TEACHING_LOAD }
 
+/** One line of the starting-passwords sheet. */
+data class CredentialEntry(val name: String, val number: String, val email: String, val password: String)
+
 class ReportStyle(val accent: Int, val deep: Int, val campus: String, val t: (String, String) -> String)
 
 object ReportBuilder {
@@ -249,6 +252,25 @@ object ReportBuilder {
       st, title, subtitle,
       listOf(st.t("Courses", "Masomo") to codes.size.toString(), st.t("Sessions a week", "Vipindi kwa wiki") to rows.sumOf { it[4].toIntOrNull() ?: 0 }.toString()),
       "", columns, listOf(PdfSection(null, rows))
+    )
+  }
+
+  /** The sheet handed to the people who were just added: their starting passwords. */
+  fun credentials(entries: List<CredentialEntry>, st: ReportStyle, roleLabel: String, programme: String?): PdfSpec {
+    val rows = entries.mapIndexed { i, e -> listOf((i + 1).toString(), e.name, e.number, e.email, e.password) }
+    return spec(
+      st, st.t("Starting passwords", "Manenosiri ya kuanzia"),
+      listOf(roleLabel, programme.orEmpty()).filter { it.isNotBlank() }.joinToString("  ·  "),
+      listOf(st.t("Accounts", "Akaunti") to entries.size.toString()),
+      st.t(
+        "Private. Give each person only their own line. At first sign-in they must choose a new password.",
+        "Siri. Mpe kila mtu mstari wake tu. Wakiingia mara ya kwanza watachagua nenosiri jipya."
+      ),
+      listOf(
+        PdfColumn("#", 0.45f), PdfColumn(st.t("Name", "Jina"), 2.4f), PdfColumn(st.t("Number", "Namba"), 1.7f),
+        PdfColumn(st.t("Email", "Barua pepe"), 2.5f), PdfColumn(st.t("Starting password", "Nenosiri la kuanzia"), 1.8f)
+      ),
+      listOf(PdfSection(null, rows))
     )
   }
 }

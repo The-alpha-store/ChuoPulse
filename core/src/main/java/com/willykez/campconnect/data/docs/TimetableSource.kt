@@ -12,6 +12,7 @@ object TimetableSource {
 
   private val SHEETS = setOf("xlsx", "ods", "csv", "tsv")
   private val WORDS = setOf("docx", "odt")
+  private val CALENDARS = setOf("ics", "vcs")
 
   fun displayName(context: Context, uri: Uri): String =
     runCatching {
@@ -31,6 +32,7 @@ object TimetableSource {
         when (ext) {
           in SHEETS -> TimetableText.fromSheets(OfficeReader.readSheets(temp, ext))
           in WORDS -> TimetableText.fromBlocks(OfficeReader.readWord(temp, ext))
+          in CALENDARS -> temp.readText().take(TimetableText.MAX_CHARS * 4)
           else -> ""
         }
       }.getOrDefault("")

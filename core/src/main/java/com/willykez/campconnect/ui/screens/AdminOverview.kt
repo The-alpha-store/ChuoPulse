@@ -1,6 +1,14 @@
 package com.willykez.campconnect.ui.screens
 
 import android.content.Context
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import com.willykez.campconnect.data.docs.TimetableSource
+import com.willykez.campconnect.data.reports.CredentialEntry
+import com.willykez.campconnect.data.reports.ReportFiles
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import android.content.Intent
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -264,12 +272,74 @@ private fun bulkSex(word: String): String? = when (word.trim().lowercase()) {
   else -> null
 }
 
-private data class BulkRow(val name: String, val email: String, val number: String, val password: String, val sex: String = "", var error: String? = null, var done: Boolean = false)
+private data class BulkRow(
+  val name: String, val email: String, val number: String, val password: String, val sex: String = "",
+  var error: String? = null, var done: Boolean = false
+)
+
+/**
+ * Reads pasted or imported lines. A header row (Name, Number, Email, Sex, Password) fixes the column order;
+ * without one the order is: name, number, email, then optionally sex (F or M) and/or a password of your own.
+ * Everyone without a password of their own gets a different starting password.
+ */
+private fun parseBulk(text: String): List<BulkRow> {
+  val used = HashSet<String>()
+  fun unique(): String {
+    var p: String
+    do { p = generateStartingPassword() } while (!used.add(p))
+    return p
+  }
+  var cols = mapOf("name" to 0, "number" to 1, "email" to 2)
+  var sexCol: Int? = null
+  var passCol: Int? = null
+  var first = true
+  val rows = ArrayList<BulkRow>()
+  for (raw in text.lines()) {
+    val line = raw.trim()
+    if (line.isBlank() || line.startsWith("#")) continue
+    val parts = line.split(',', ';', '\t', '|').map { it.trim().trim('"').trim() }
+    if (first) {
+      first = false
+      val low = parts.map { it.lowercase() }
+      val looksLikeHeader = low.any { it == "name" || it.contains("full name") || it == "jina" } &&
+        low.any { it.contains("email") || it.contains("number") || it.contains("reg") || it.contains("barua") || it.contains("namba") }
+      if (looksLikeHeader) {
+        fun find(vararg keys: String): Int? = low.indexOfFirst { c -> keys.any { c.contains(it) } }.takeIf { it >= 0 }
+        cols = mapOf(
+          "name" to (find("name", "jina") ?: 0),
+          "number" to (find("number", "reg", "namba", "staff") ?: 1),
+          "email" to (find("email", "barua") ?: 2)
+        )
+        sexCol = find("sex", "gender", "jinsia")
+        passCol = find("password", "nenosiri")
+        continue
+      }
+    }
+    val name = parts.getOrElse(cols.getValue("name")) { "" }
+    val number = parts.getOrElse(cols.getValue("number")) { "" }
+    val email = parts.getOrElse(cols.getValue("email")) { "" }.lowercase()
+    var sex = ""
+    var given = ""
+    if (sexCol == null && passCol == null) {
+      val extra = parts.filterIndexed { i, _ -> i !in cols.values }
+      sex = extra.firstNotNullOfOrNull { bulkSex(it) }.orEmpty()
+      given = extra.firstOrNull { bulkSex(it) == null && it.length >= 8 }.orEmpty()
+    } else {
+      sex = sexCol?.let { parts.getOrNull(it) }?.let { bulkSex(it) }.orEmpty()
+      given = passCol?.let { parts.getOrNull(it) }.orEmpty()
+    }
+    val password = if (given.length >= 8 && used.add(given)) given else unique()
+    rows += BulkRow(name, email, number, password, sex)
+  }
+  return rows
+}
 
 @Composable
 fun BulkAddSheet(viewModel: CampusViewModel, universityId: String, role: Role, onDismiss: () -> Unit) {
   val programmes by viewModel.managedProgrammes.collectAsState()
+  val universities by viewModel.universities.collectAsState()
   val scope = rememberCoroutineScope()
+  val context = LocalContext.current
   val clipboard = LocalClipboardManager.current
   var programmeName by remember { mutableStateOf<String?>(null) }
   var picking by remember { mutableStateOf(false) }
@@ -277,27 +347,34 @@ fun BulkAddSheet(viewModel: CampusViewModel, universityId: String, role: Role, o
   var results by remember { mutableStateOf<List<BulkRow>>(emptyList()) }
   var running by remember { mutableStateOf(false) }
   var progress by remember { mutableStateOf(0) }
+  var reading by remember { mutableStateOf(false) }
+  var fileError by remember { mutableStateOf<String?>(null) }
   val needsProgramme = role == Role.STUDENT
+  val preview = remember(text) { if (text.isBlank()) 0 else parseBulk(text).size }
+  val campusName = universities.firstOrNull { it.id == universityId }?.name ?: "ChuoPulse"
 
-  fun parse(): List<BulkRow> = text.lines().map { it.trim() }.filter { it.isNotBlank() }.map { line ->
-    val parts = line.split(',', ';', '\t').map { it.trim() }
-    // Columns 4 and 5 are optional and may come in either order: a password (8+ characters) and/or the sex (F, M, female, male).
-    val extra = parts.drop(3)
-    val sexWord = extra.firstOrNull { bulkSex(it) != null }?.let { bulkSex(it) }.orEmpty()
-    val password = extra.firstOrNull { bulkSex(it) == null && it.length >= 8 } ?: generatePassword()
-    BulkRow(parts.getOrElse(0) { "" }, parts.getOrElse(2) { "" }.lowercase(), parts.getOrElse(1) { "" }, password, sexWord)
+  val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+    if (uri != null) scope.launch {
+      reading = true; fileError = null
+      val name = TimetableSource.displayName(context, uri)
+      val body = runCatching { TimetableSource.textOf(context, uri, name, null) }.getOrDefault("")
+      reading = false
+      if (body.isBlank()) fileError = viewModel.t("That file could not be read. Use Excel, CSV or Word.", "Faili hilo halikusomeka. Tumia Excel, CSV au Word.")
+      else text = body
+    }
   }
 
   AppBottomSheet(
     onDismissRequest = onDismiss,
     title = if (role == Role.STUDENT) viewModel.t("Add many students", "Ongeza wanafunzi wengi") else viewModel.t("Add many lecturers", "Ongeza wahadhiri wengi"),
-    subtitle = viewModel.t("One person per line: name, number, email, sex (optional)", "Mtu mmoja kwa mstari: jina, namba, barua pepe, jinsia (hiari)"),
+    subtitle = viewModel.t("Everyone gets their own starting password", "Kila mtu anapata nenosiri lake la kuanzia"),
     tag = "bulk_add_sheet",
     footer = {
       if (results.isEmpty()) SheetButtons(
-        viewModel.t("Cancel", "Ghairi"), onDismiss, viewModel.t("Create accounts", "Tengeneza akaunti"),
+        viewModel.t("Cancel", "Ghairi"), onDismiss,
+        if (preview > 0) viewModel.t("Create $preview accounts", "Tengeneza akaunti $preview") else viewModel.t("Create accounts", "Tengeneza akaunti"),
         {
-          val rows = parse()
+          val rows = parseBulk(text)
           results = rows
           scope.launch {
             running = true; progress = 0
@@ -312,11 +389,21 @@ fun BulkAddSheet(viewModel: CampusViewModel, universityId: String, role: Role, o
             viewModel.refreshPeople()
           }
         },
-        enabled = !running && text.isNotBlank() && (!needsProgramme || programmeName != null)
+        enabled = !running && preview > 0 && (!needsProgramme || programmeName != null)
       ) else SheetButtons(
-        viewModel.t("Copy passwords", "Nakili nenosiri"),
+        viewModel.t("Passwords (PDF)", "Manenosiri (PDF)"),
         {
-          clipboard.setText(AnnotatedString(results.filter { it.done }.joinToString("\n") { "${it.name} | ${it.email} | ${it.password}" }))
+          val ok = results.filter { it.done }
+          if (ok.isNotEmpty()) scope.launch {
+            val file = withContext(Dispatchers.Default) {
+              makeCredentialsPdf(
+                context, viewModel, campusName,
+                if (role == Role.STUDENT) viewModel.t("Students", "Wanafunzi") else viewModel.t("Lecturers", "Wahadhiri"),
+                programmeName, ok.map { CredentialEntry(it.name, it.number, it.email, it.password) }
+              )
+            }
+            ReportFiles.share(context, file)
+          }
         },
         viewModel.t("Done", "Imekamilika"), onDismiss, enabled = !running
       )
@@ -328,16 +415,38 @@ fun BulkAddSheet(viewModel: CampusViewModel, universityId: String, role: Role, o
         Text(programmeName ?: viewModel.t("Choose the programme for all of them", "Chagua programu ya wote"))
       }
       Spacer(Modifier.height(8.dp))
+      OutlinedButton(onClick = { picker.launch("*/*") }, enabled = !reading, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth().testTag("bulk_import_file")) {
+        Icon(Icons.Default.FileDownload, null)
+        Spacer(Modifier.width(8.dp))
+        Text(if (reading) viewModel.t("Reading the file…", "Inasoma faili…") else viewModel.t("Import from Excel, CSV or Word", "Leta kutoka Excel, CSV au Word"))
+      }
+      fileError?.let { Text(it, color = DangerRed, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp)) }
+      Spacer(Modifier.height(8.dp))
       OutlinedTextField(
         text, { text = it }, minLines = 6, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth().testTag("bulk_text"),
-        placeholder = { Text("Amina Juma, 2024/BIT/0123, amina@mail.com, F\nJohn Mushi, 2024/BIT/0124, john@mail.com, M") }
+        placeholder = { Text("Name, Number, Email, Sex\nAmina Juma, 2024/BIT/0123, amina@mail.com, F\nJohn Mushi, 2024/BIT/0124, john@mail.com, M") }
       )
       Text(
-        viewModel.t("A password is made for each person. Add columns to set the sex (F or M) and/or your own password (8+ characters). You can copy them all afterwards.", "Nenosiri hutengenezwa kwa kila mtu. Ongeza safu kuweka jinsia (F au M) na/au nenosiri lako (herufi 8+). Unaweza kuzinakili zote baadaye."),
+        viewModel.t(
+          "One person per line: name, number, email. Add F or M for sex. A header row (Name, Number, Email, Sex, Password) lets the columns be in any order. Each person gets a different starting password like K7MQ-X2PF. They sign in with it and are asked to choose their own.",
+          "Mtu mmoja kwa mstari: jina, namba, barua pepe. Ongeza F au M kwa jinsia. Mstari wa vichwa (Name, Number, Email, Sex, Password) unaruhusu safu kwa mpangilio wowote. Kila mtu anapata nenosiri tofauti la kuanzia kama K7MQ-X2PF. Wanaingia nalo kisha wanachagua lao wenyewe."
+        ),
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp)
       )
     } else {
-      Text(viewModel.t("Done $progress of ${results.size}", "Imekamilika $progress kati ya ${results.size}"), fontWeight = FontWeight.SemiBold)
+      val ok = results.count { it.done }
+      val bad = results.count { it.error != null }
+      Text(viewModel.t("Done $progress of ${results.size}  ·  $ok created, $bad failed", "Imekamilika $progress kati ya ${results.size}  ·  $ok zimeundwa, $bad zimeshindwa"), fontWeight = FontWeight.SemiBold)
+      if (!running && ok > 0) {
+        Text(
+          viewModel.t("Give each person only their own starting password. They will be asked to choose a new one when they first sign in.", "Mpe kila mtu nenosiri lake la kuanzia tu. Ataombwa kuchagua jipya atakapoingia mara ya kwanza."),
+          style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp)
+        )
+        OutlinedButton(
+          onClick = { clipboard.setText(AnnotatedString(results.filter { it.done }.joinToString("\n") { "${it.name} | ${it.email} | ${it.password}" })) },
+          shape = RoundedCornerShape(12.dp), modifier = Modifier.padding(top = 8.dp)
+        ) { Text(viewModel.t("Copy passwords", "Nakili nenosiri")) }
+      }
       Spacer(Modifier.height(8.dp))
       results.forEach { r ->
         Column(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {

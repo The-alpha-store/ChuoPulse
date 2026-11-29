@@ -125,5 +125,26 @@ fun main() {
   val headed = TableImportProbe.parse("# Business Information Technology Year 1\nFriday | 08:00-10:00 | XYZ500 | Seminar | LH9", ctx2)
   check("programme named in the heading wins", headed != null && headed.getJSONArray("courses").getJSONObject(0).getString("programme") == "Business Information Technology")
 
+  // ---- calendar file (.ics), shaped like a Google Calendar export
+  val ctx3 = CatalogContext(
+    programmes = setOf("Diploma in Computer Science"), courses = emptySet(),
+    lecturers = listOf(LecturerRef("d", "Donald Mwakyusa"), LecturerRef("k", "Keneth Mushi")), rooms = emptySet(), sessions = emptyList()
+  )
+  val ics = "BEGIN:VCALENDAR\r\nX-WR-CALNAME:x\r\nBEGIN:VTIMEZONE\r\nTZID:Africa/Nairobi\r\nBEGIN:STANDARD\r\nTZOFFSETFROM:+0300\r\nTZOFFSETTO:+0300\r\nEND:STANDARD\r\nEND:VTIMEZONE\r\n" +
+    "BEGIN:VEVENT\r\nDTSTART;TZID=Africa/Nairobi:20261102T110000\r\nDTEND;TZID=Africa/Nairobi:20261102T130000\r\nRRULE:FREQ=WEEKLY;UNTIL=20270129T205959Z;BYDAY=MO\r\nLOCATION:LH 4\r\nSUMMARY:CMCS 111 - Algorithm Design and Analysis (Mr. Donald) | LH 4\r\nEND:VEVENT\r\n" +
+    "BEGIN:VEVENT\r\nDTSTART;TZID=Africa/Nairobi:20261030T160000\r\nDTEND;TZID=Africa/Nairobi:20261030T180000\r\nRRULE:FREQ=WEEKLY;BYDAY=FR\r\nLOCATION:RD 2\r\nSUMMARY:CMPH 113 - Social Ethics | RD 2\r\nEND:VEVENT\r\n" +
+    "BEGIN:VEVENT\r\nDTSTART:20261120T100000Z\r\nDTEND:20261120T110000Z\r\nLOCATION:LH 4\r\nSUMMARY:CMCS 118 - Network Design and\r\n  Administration (Mr. Keneth) | LH 4\r\nEND:VEVENT\r\n" +
+    "BEGIN:VEVENT\r\nDTSTART:20261121T100000Z\r\nDTEND:20261121T110000Z\r\nSUMMARY:Lunch with friends\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+  val icsJson = TableImportProbe.parse(ics, ctx3)
+  check("ics: recognised and parsed (3 classes, the lunch is skipped)", icsJson != null && icsJson.getJSONArray("sessions").length() == 3)
+  val isn = icsJson!!.getJSONArray("sessions")
+  check("ics: BYDAY=MO, local times kept, venue from the location", isn.getJSONObject(0).let { it.getInt("day") == 1 && it.getString("start") == "11:00" && it.getString("end") == "13:00" && it.getString("venue") == "LH 4" })
+  check("ics: code 'CMCS 111' becomes CMCS111 and the lecturer in brackets is kept", isn.getJSONObject(0).let { it.getString("course") == "CMCS111" && it.getString("lecturer").contains("Donald") })
+  check("ics: a single event takes its weekday from its date", isn.getJSONObject(1).getInt("day") == 5)
+  check("ics: a UTC time moves to the calendar's own zone (10:00Z -> 13:00)", isn.getJSONObject(2).let { it.getString("start") == "13:00" && it.getString("end") == "14:00" && it.getInt("day") == 5 })
+  check("ics: a folded title line is joined", icsJson.getJSONArray("courses").let { arr -> (0 until arr.length()).any { arr.getJSONObject(it).getString("title") == "Network Design and Administration" } })
+  check("ics: new courses get the name from the event and the campus's only programme", icsJson.getJSONArray("courses").getJSONObject(0).let { it.getString("title") == "Algorithm Design and Analysis" && it.getString("programme") == "Diploma in Computer Science" })
+  check("ics: the skipped event is reported", icsJson.getJSONArray("warnings").toString().contains("skipped"))
+
   println("TimetableLogic: $pass passed, $fail failed"); System.exit(if (fail == 0) 0 else 1)
 }

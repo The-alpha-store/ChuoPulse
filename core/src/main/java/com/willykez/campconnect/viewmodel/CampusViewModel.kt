@@ -155,6 +155,18 @@ class CampusViewModel(
       else -> authErrorText(AuthError.NETWORK)
     }
 
+  /** First sign-in with a starting password: the person chooses their own. Returns an error text, or null when done. */
+  suspend fun setFirstPassword(newPassword: String): String? =
+    when (val r = repository.auth.setFirstPassword(newPassword)) {
+      is AuthOutcome.PasswordChanged -> {
+        repository.syncNow()
+        showMessage(t("Your password is set. Welcome!", "Nenosiri lako limewekwa. Karibu!"))
+        null
+      }
+      is AuthOutcome.Failure -> authErrorText(r.error)
+      else -> authErrorText(AuthError.NETWORK)
+    }
+
   suspend fun refreshProfile(): Boolean = repository.auth.liveRefreshProfile()
 
   suspend fun verifyMfa(code: String): AuthOutcome = repository.auth.liveVerifyMfa(code)
@@ -228,6 +240,10 @@ class CampusViewModel(
     AuthError.EMAIL_SEND_FAILED -> t(
       "The server could not send the email. Please tell the app manager (email service is not set up for this address).",
       "Seva imeshindwa kutuma barua pepe. Tafadhali mwambie msimamizi wa programu (huduma ya barua pepe haijawekwa kwa anwani hii)."
+    )
+    AuthError.PASSWORD_SAME -> t(
+      "Choose a password that is different from your starting password.",
+      "Chagua nenosiri tofauti na lile la kuanzia."
     )
     AuthError.RATE_LIMITED -> t(
       "Too many emails were requested. Wait a few minutes and try again.",
@@ -655,6 +671,22 @@ class CampusViewModel(
       people_.loadPeople()
     }
   }
+
+  suspend fun loadReportPeople(): List<com.willykez.campconnect.data.reports.ReportPerson>? = people_.loadReportPeople()
+
+  /** Programme name -> course codes of the signed-in person's campus. */
+  fun campusProgrammeCourses(): Map<String, Set<String>> = repository.catalog.catalogFor(repository.currentUser.value.universityId)
+
+  /** Course code -> title of the signed-in person's campus. */
+  fun campusCourseTitles(): Map<String, String> = repository.catalog.coursesFor(repository.currentUser.value.universityId)
+
+  suspend fun setMySex(sex: String?): String? =
+    act(t("Saved.", "Imehifadhiwa.")) { people_.setMySex(sex) }
+
+  suspend fun setPersonSex(id: String, sex: String?): String? =
+    act(t("Saved.", "Imehifadhiwa.")) { people_.setSex(id, sex) }
+
+  suspend fun setSexForEmail(email: String, sex: String) { people_.setSexByEmail(email, sex) }
 
   fun refreshPlatformAdmins() {
     viewModelScope.launch { people_.loadAdmins() }

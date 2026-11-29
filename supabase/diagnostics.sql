@@ -50,13 +50,13 @@ select '8. STORAGE CLEANUP QUEUE' as check,
        case when count(*) filter (where attempts >= 8) > 0 then 'look at last_error in storage_cleanup_queue' else 'OK' end as note
 from public.storage_cleanup_queue;
 
--- 9. Quiz attempts that ran out of time but were never closed.
-select '9. QUIZ ATTEMPTS PAST THEIR TIME, NOT CLOSED' as check, count(*) as stuck,
-       case when count(*) = 0 then 'OK' else 'schedule finalize_expired_quiz_attempts() every minute (pg_cron)' end as note
-from public.quiz_attempts where status = 'in_progress' and deadline_at + interval '1 minute' < now();
+-- 8b. Accounts that still use the starting password an administrator gave them (informational).
+select '8b. STILL ON A STARTING PASSWORD' as check, count(*)::text as people,
+       'They are asked to choose their own password the first time they sign in.' as note
+from public.profiles where must_change_password;
 
--- 10. People per campus and role.
-select '10. PEOPLE' as check, u.code, p.role::text, p.status::text, count(*) as people
+-- 9. People per campus and role.
+select '9. PEOPLE' as check, u.code, p.role::text, p.status::text, count(*) as people
 from public.profiles p join public.universities u on u.id = p.university_id
 group by u.code, p.role, p.status order by u.code, p.role, p.status;
 

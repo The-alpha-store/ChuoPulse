@@ -84,7 +84,10 @@ Deno.serve(async (req) => {
       await admin.auth.admin.deleteUser(data.user.id)
       return madeError ? failFrom(madeError.message) : json(400, { error: 'create_failed' })
     }
-    return json(200, { ok: true, user_id: data.user.id })
+    // The password you set is only a STARTING password: the person must choose their own at first sign-in.
+    const { error: markError } = await admin.rpc('mark_starting_password', { p_user: data.user.id })
+    if (markError) console.error('mark_starting_password failed', markError.message)
+    return json(200, { ok: true, user_id: data.user.id, must_change_password: !markError })
   }
 
   const msg = (error?.message ?? '').toLowerCase()
@@ -96,7 +99,9 @@ Deno.serve(async (req) => {
     if (adopted?.status === 'adopted') {
       const { error: pwError } = await admin.auth.admin.updateUserById(adopted.user_id, { password, email_confirm: true })
       if (pwError) return json(400, { error: 'create_failed', detail: pwError.message })
-      return json(200, { ok: true, user_id: adopted.user_id, adopted: true })
+      const { error: markError } = await admin.rpc('mark_starting_password', { p_user: adopted.user_id })
+      if (markError) console.error('mark_starting_password failed', markError.message)
+      return json(200, { ok: true, user_id: adopted.user_id, adopted: true, must_change_password: !markError })
     }
     return json(409, { error: 'email_taken' })
   }

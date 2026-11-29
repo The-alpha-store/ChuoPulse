@@ -92,7 +92,7 @@ fun AddCampusUserSheet(
   var email by remember { mutableStateOf("") }
   var number by remember { mutableStateOf("") }
   var programme by remember { mutableStateOf(initialProgramme.orEmpty()) }
-  var password by remember { mutableStateOf("") }
+  var password by remember { mutableStateOf(generateStartingPassword()) }
   var error by remember { mutableStateOf<String?>(null) }
   var busy by remember { mutableStateOf(false) }
   val scope = androidx.compose.runtime.rememberCoroutineScope()
@@ -104,7 +104,7 @@ fun AddCampusUserSheet(
   AppBottomSheet(
     onDismissRequest = onDismiss,
     title = viewModel.t("Add a person", "Ongeza mtu"),
-    subtitle = viewModel.t("They are approved at once and sign in with this email and password.", "Anaidhinishwa mara moja na kuingia kwa barua pepe na nenosiri hili."),
+    subtitle = viewModel.t("They are approved at once. They sign in with this starting password, then choose their own.", "Anaidhinishwa mara moja. Anaingia kwa nenosiri hili la kuanzia, kisha anachagua lake mwenyewe."),
     tag = "add_user_sheet",
     footer = {
       Button(

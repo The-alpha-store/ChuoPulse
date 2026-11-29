@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import com.willykez.campconnect.ui.screens.ReportsScreen
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CalendarToday
@@ -95,6 +94,7 @@ import com.willykez.campconnect.ui.components.SubmitWorkDialog
 import com.willykez.campconnect.ui.components.UploadMaterialDialog
 import com.willykez.campconnect.ui.screens.AdminScreen
 import com.willykez.campconnect.ui.screens.AuthGate
+import com.willykez.campconnect.ui.screens.FirstPasswordScreen
 import com.willykez.campconnect.ui.screens.PlatformScreen
 import com.willykez.campconnect.ui.screens.SplashScreen
 import com.willykez.campconnect.ui.screens.MaintenanceScreen
@@ -153,6 +153,7 @@ fun CampusConnectApp(
       )
       current == null -> AuthGate(viewModel)
       user.id == current.userId && !Backend.appKind.accepts(user) -> WrongAppScreen(viewModel, Backend.appKind, user)
+      user.id == current.userId && user.mustChangePassword -> FirstPasswordScreen(viewModel)
       user.status != AccountStatus.APPROVED -> WaitingRoomScreen(viewModel)
       user.isPlatformAdmin -> PlatformScreen(viewModel)
       paused -> MaintenanceScreen(viewModel)

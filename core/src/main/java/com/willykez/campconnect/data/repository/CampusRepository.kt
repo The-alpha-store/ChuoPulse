@@ -1199,6 +1199,9 @@ class CampusRepository {
     scope.launch(Dispatchers.IO) { pullNow() }
   }
 
+  /** Loads everything again (used right after the first password is chosen, when the account becomes active). */
+  suspend fun syncNow() { pullNow() }
+
   private suspend fun pullNow() {
     pullMutex.withLock {
       val me = currentUser.value

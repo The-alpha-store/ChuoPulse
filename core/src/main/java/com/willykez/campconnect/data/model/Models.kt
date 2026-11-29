@@ -88,7 +88,9 @@ data class UserProfile(
   val teachesCourses: Set<String> = emptySet(),
   val avatarInitials: String = fullName.split(" ").mapNotNull { it.firstOrNull()?.toString() }.take(2).joinToString(""),
   /** "female", "male" or null when not set. Used for reports. */
-  val sex: String? = null
+  val sex: String? = null,
+  /** True while the person still uses the starting password an administrator gave them. */
+  val mustChangePassword: Boolean = false
 )
 
 data class ClassSession(
