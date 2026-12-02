@@ -335,11 +335,13 @@ private fun parseBulk(text: String): List<BulkRow> {
 }
 
 @Composable
-fun BulkAddSheet(viewModel: CampusViewModel, universityId: String, role: Role, onDismiss: () -> Unit) {
+fun BulkAddSheet(viewModel: CampusViewModel, universityId: String, role: Role, onClose: () -> Unit) {
+  val context = LocalContext.current
+  // Closing the sheet by any route removes the printed-password files from this phone.
+  val onDismiss = { ReportFiles.deleteStartingPasswordSheets(context); onClose() }
   val programmes by viewModel.managedProgrammes.collectAsState()
   val universities by viewModel.universities.collectAsState()
   val scope = rememberCoroutineScope()
-  val context = LocalContext.current
   val clipboard = LocalClipboardManager.current
   var programmeName by remember { mutableStateOf<String?>(null) }
   var picking by remember { mutableStateOf(false) }

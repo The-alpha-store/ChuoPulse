@@ -241,9 +241,23 @@ object PdfReport {
 
 /** Opening, sharing and saving a finished report. */
 object ReportFiles {
+  private fun dir(context: Context): File = File(context.cacheDir, "exports").apply { mkdirs() }
+
   fun file(context: Context, name: String): File {
+    prune(context)
     val safe = name.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-').ifBlank { "report" }
-    return File(File(context.cacheDir, "exports").apply { mkdirs() }, "$safe.pdf")
+    return File(dir(context), "$safe.pdf")
+  }
+
+  /** Reports older than a day are removed; they can always be made again. */
+  fun prune(context: Context, maxAgeMs: Long = 24L * 60 * 60 * 1000) {
+    val cutoff = System.currentTimeMillis() - maxAgeMs
+    dir(context).listFiles()?.forEach { if (it.lastModified() < cutoff) it.delete() }
+  }
+
+  /** The starting-password sheets hold live passwords, so they are deleted as soon as the person is done with them. */
+  fun deleteStartingPasswordSheets(context: Context) {
+    dir(context).listFiles()?.forEach { if (it.name.startsWith("starting-passwords")) it.delete() }
   }
 
   private fun uri(context: Context, file: File) = FileProvider.getUriForFile(context, "${context.packageName}.files", file)

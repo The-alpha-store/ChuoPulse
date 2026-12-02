@@ -794,6 +794,16 @@ class CampusRepository {
       val row = JSONObject().put("lecturer_id", author.id).put("title", title.trim()).put("instructions", instructions)
         .put("due_at", CloudSync.isoOf(due)).put("accepted_formats", acceptedFormats.ifBlank { "PDF or images (max 15 MB)" })
       if (courseCode != "ACADEMIC") row.put("course_code", serverCourse(baseCourse(courseCode)))
+      // The brief is uploaded first so students can open it. If the upload fails the assignment is still posted,
+      // and the lecturer is told to attach the file again by editing it.
+      if (attachment?.uriString != null) {
+        val up = uploadPicked("assignments", author.id, attachment)
+        if (up != null) {
+          row.put("attachment_path", up.first).put("attachment_name", attachment.fileName).put("attachment_size", up.second)
+        } else {
+          onCloudMessage?.invoke("The assignment was posted without its file. Edit it to attach the file again.")
+        }
+      }
       remote.insertRow("deadlines", row)
     }
     return true
@@ -830,6 +840,14 @@ class CampusRepository {
       val ch = JSONObject().put("title", newTitle.trim()).put("instructions", newInstructions)
       DeadlineTime.parse(newDueDateTime)?.let { ch.put("due_at", CloudSync.isoOf(it)) }
       acceptedFormats?.ifBlank { null }?.let { ch.put("accepted_formats", it) }
+      // A file picked just now is uploaded; one already downloaded from the server is left alone.
+      val picked = attachment?.takeIf { it.uriString != null && !it.uriString.contains("/files/cloud/") }
+      if (picked != null) {
+        val up = uploadPicked("assignments", currentUser.value.id, picked)
+        if (up != null) ch.put("attachment_path", up.first).put("attachment_name", picked.fileName).put("attachment_size", up.second)
+      } else if (clearAttachment) {
+        ch.put("attachment_path", JSONObject.NULL).put("attachment_name", JSONObject.NULL).put("attachment_size", JSONObject.NULL)
+      }
       remote.patchRows("deadlines", "id=eq.$id", ch)
     }
   }
@@ -1266,6 +1284,7 @@ class CampusRepository {
       val uri = CloudFiles.store(f.bucket, f.path, bytes) ?: continue
       when (f.kind) {
         "ann" -> _announcements.value = _announcements.value.map { if (it.id == f.itemId) it.copy(attachment = it.attachment?.copy(uriString = uri)) else it }
+        "dl" -> _deadlines.value = _deadlines.value.map { if (it.id == f.itemId) it.copy(attachment = it.attachment?.copy(uriString = uri)) else it }
         "mat" -> _materials.value = _materials.value.map { if (it.id == f.itemId) it.copy(attachment = it.attachment.copy(uriString = uri)) else it }
         "sub" -> _submissions.value = _submissions.value.map { if (it.id == f.itemId) it.copy(attachment = it.attachment.copy(uriString = uri)) else it }
       }

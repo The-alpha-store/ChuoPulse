@@ -52,6 +52,7 @@ jobs:
           supabase functions deploy admin-manage-user --yes
           supabase functions deploy campus-wipe-files --yes
           supabase functions deploy ai-analyze --yes
+          supabase functions deploy ai-key --yes
           supabase functions deploy storage-cleanup --yes
           supabase functions deploy ai-timetable --yes
           supabase functions deploy confirm-signup --yes --no-verify-jwt

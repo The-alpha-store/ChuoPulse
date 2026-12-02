@@ -3,6 +3,7 @@
 // administrator, who reviews and edits it before anything is applied.
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { callModel, providerErrorResponse } from '../_shared/ai_provider.ts'
+import { resolveAiKey } from '../_shared/ai_key.ts'
 import { normaliseTimetable } from '../_shared/timetable.ts'
 
 const cors = {
@@ -103,16 +104,14 @@ Deno.serve(async (req) => {
   ].join('\n')
 
   const admin = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } })
-  const { data: cfg } = await admin.from('ai_settings').select('provider, model, api_key, enabled').eq('id', 1).maybeSingle()
-  if (cfg && cfg.enabled === false) return json(503, { error: 'ai_disabled' })
-  const key = (cfg?.api_key as string | undefined)?.trim() || Deno.env.get('AI_API_KEY') || Deno.env.get('GEMINI_API_KEY') || ''
-  if (!key) return json(503, { error: 'ai_not_configured' })
-  const provider = ((cfg?.provider as string | undefined) ?? Deno.env.get('AI_PROVIDER') ?? 'gemini').toLowerCase()
-  const model = ((cfg?.model as string | undefined) ?? '').trim() || Deno.env.get('AI_MODEL') ||
-    (provider === 'anthropic' ? 'claude-haiku-5-5' : 'gemini-2.5-flash')
+  const resolved = await resolveAiKey(admin, me.user.id, service)
+  if ('error' in resolved) return json(503, { error: resolved.error })
+  const { key, provider, model, own } = resolved
 
-  const { data: ok } = await admin.rpc('ai_take_use', { p_user: me.user.id, p_limit: DAILY_LIMIT })
-  if (ok !== true) return json(429, { error: 'daily_limit' })
+  if (!own) {
+    const { data: ok } = await admin.rpc('ai_take_use', { p_user: me.user.id, p_limit: DAILY_LIMIT })
+    if (ok !== true) return json(429, { error: 'daily_limit' })
+  }
 
   try {
     const raw = await callModel({
@@ -121,7 +120,7 @@ Deno.serve(async (req) => {
     const proposal = normaliseTimetable(raw, { courses: knownCourses })
     return json(200, { ok: true, provider, model, proposal })
   } catch (e) {
-    await admin.rpc('ai_refund_use', { p_user: me.user.id })
+    if (!own) await admin.rpc('ai_refund_use', { p_user: me.user.id })
     const failure = providerErrorResponse(e)
     return json(failure.status, { error: failure.error })
   }

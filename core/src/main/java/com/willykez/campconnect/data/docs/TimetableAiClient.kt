@@ -33,17 +33,6 @@ object TimetableAiClient {
 
   fun explain(reason: String): String = when (reason) {
     "not_authorized" -> "Only campus administrators can use the timetable assistant."
-    "daily_limit" -> "You have used today's AI allowance. Try again tomorrow."
-    "ai_not_configured", "not_configured" -> "AI is not set up yet. Ask the app manager to add the AI key."
-    "ai_disabled" -> "AI has been switched off by the app manager."
-    "text_too_short" -> "That file has too little text to read."
-    "text_too_large" -> "That file is too large. Split it into smaller files."
-    "campus_paused" -> "Your campus is paused at the moment."
-    "ai_busy" -> "The AI service is busy. Try again in a minute."
-    "ai_timeout" -> "The AI took too long to answer. Try a smaller file."
-    "ai_blocked" -> "The AI could not read that file."
-    "ai_key_rejected" -> "The AI key was rejected. Ask the app manager to check it."
-    "network", "signed_out" -> "No connection. Connect to the internet and try again."
-    else -> "The AI could not turn that file into a timetable. Try again or add the items by hand."
+    else -> AiErrors.explain(reason)
   }
 }

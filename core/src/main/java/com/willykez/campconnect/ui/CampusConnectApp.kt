@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.UploadFile
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.DarkMode
@@ -108,6 +109,7 @@ import com.willykez.campconnect.ui.screens.MaterialsScreen
 import com.willykez.campconnect.ui.screens.ProcessedDocumentsScreen
 import com.willykez.campconnect.ui.screens.NotificationsScreen
 import com.willykez.campconnect.ui.screens.ProfileScreen
+import com.willykez.campconnect.ui.screens.AiKeyScreen
 import com.willykez.campconnect.ui.screens.ReportsScreen
 import com.willykez.campconnect.ui.screens.SubmissionsScreen
 import com.willykez.campconnect.ui.screens.TimetableScreen
@@ -313,6 +315,12 @@ fun CampusMainApp(viewModel: CampusViewModel) {
                     onClick = { menuOpen = false; viewModel.setTab(ScreenTab.REPORTS) },
                     modifier = Modifier.testTag("menu_reports")
                   )
+                  DropdownMenuItem(
+                    text = { Text(viewModel.t("My AI key", "Ufunguo wangu wa AI")) },
+                    leadingIcon = { Icon(Icons.Default.AutoAwesome, contentDescription = null) },
+                    onClick = { menuOpen = false; viewModel.setTab(ScreenTab.AI_KEY) },
+                    modifier = Modifier.testTag("menu_ai_key")
+                  )
                 }
                 if (Backend.appKind != AppKind.ADMIN) {
                   DropdownMenuItem(
@@ -469,6 +477,10 @@ fun CampusMainApp(viewModel: CampusViewModel) {
           )
 
           ScreenTab.REPORTS -> ReportsScreen(
+            viewModel = viewModel
+          )
+
+          ScreenTab.AI_KEY -> AiKeyScreen(
             viewModel = viewModel
           )
         }

@@ -294,13 +294,22 @@ class CloudSync(private val remote: RemoteAdmin) {
       val c = it.str("course_code")?.let { x -> short(x) } ?: "ACADEMIC"
       val due = millis(it.optString("due_at")) ?: 0L
       val dueText = DeadlineTime.format(due)
+      // The assignment's own file (the brief or question paper): students download it to work on it.
+      val filePath = it.str("attachment_path")
+      if (filePath != null && CloudFiles.cachedUri("assignments", filePath) == null) {
+        files.add(FileRef("dl", it.optString("id"), "assignments", filePath, it.optLong("attachment_size")))
+      }
       deadlines.add(DeadlineItem(
         id = it.optString("id"), courseCode = c, courseTitle = if (c == "ACADEMIC") "Academic calendar" else titleOf(c),
         lecturerId = it.optString("lecturer_id"), lecturerName = nameOf(it.optString("lecturer_id")),
         title = it.optString("title"), instructions = it.optString("instructions"), dueDateTime = dueText,
         urgencyText = DeadlineTime.urgency(dueText, "Upcoming"),
         acceptedFormats = it.optString("accepted_formats").ifBlank { "PDF or Images (Max 15 MB)" },
-        isCompleted = it.optString("id") in done, approvalStatus = approval(it.optString("approval"))
+        isCompleted = it.optString("id") in done, approvalStatus = approval(it.optString("approval")),
+        attachment = filePath?.let { p -> AttachmentFile(
+          uriString = CloudFiles.cachedUri("assignments", p),
+          fileName = it.str("attachment_name") ?: p.substringAfterLast('/').substringAfter('_'),
+          fileSize = sizeText(it.optLong("attachment_size")), mimeType = CloudFiles.mimeOf(p, "application/pdf")) }
       ))
     }
 

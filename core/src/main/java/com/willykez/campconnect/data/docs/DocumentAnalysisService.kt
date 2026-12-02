@@ -116,19 +116,24 @@ class DocumentAnalysisService private constructor(private val appContext: Contex
 
   private suspend fun analyse(entity: ProcessedDocumentEntity, file: File): ProcessedDocumentEntity {
     val extracted = DocumentTextExtractor.extract(file, entity.fileName, entity.mimeType)
-    val result = DocumentAnalyzer.analyse(extracted.text)
-    val ai = (AiAnalysisClient.analyse(extracted.text, entity.fileName, entity.courseCode) as? AiAnalysisClient.Outcome.Success)?.result
+    val counts = DocumentStats.of(extracted.text)
+    // Only the real AI writes the summary. Without a working key the document is marked as failed with the reason,
+    // so nobody studies from text that was not written by a model.
+    val ai = when (val outcome = AiAnalysisClient.analyse(extracted.text, entity.fileName, entity.courseCode)) {
+      is AiAnalysisClient.Outcome.Success -> outcome.result
+      is AiAnalysisClient.Outcome.Unavailable -> throw ExtractionException(AiErrors.explain(outcome.reason))
+    }
     val partial = extracted.pageCount > extracted.pagesRead
     val baseTags = entity.tags.split(",").map { it.trim() }.filter { it.isNotBlank() && it != "ai" }
     return entity.copy(
-      tags = (baseTags + if (ai != null) listOf("ai") else emptyList()).joinToString(", "),
-      extractedSummary = (ai?.summary ?: result.summary) + if (partial) "\n\n(Only the first ${extracted.pagesRead} of ${extracted.pageCount} pages were read.)" else "",
-      keyTopics = (ai?.topics?.takeIf { it.isNotEmpty() } ?: result.keyTopics).joinToString(", "),
-      learningObjectives = (ai?.objectives?.takeIf { it.isNotEmpty() } ?: result.objectives).joinToString("\n"),
-      studyTips = (ai?.tips?.takeIf { it.isNotEmpty() } ?: result.studyTips).joinToString("\n"),
-      wordCount = result.wordCount,
+      tags = (baseTags + "ai").joinToString(", "),
+      extractedSummary = ai.summary + if (partial) "\n\n(Only the first ${extracted.pagesRead} of ${extracted.pageCount} pages were read.)" else "",
+      keyTopics = ai.topics.joinToString(", "),
+      learningObjectives = ai.objectives.joinToString("\n"),
+      studyTips = ai.tips.joinToString("\n"),
+      wordCount = counts.wordCount,
       pageCount = extracted.pageCount,
-      readingTimeMinutes = result.readingMinutes,
+      readingTimeMinutes = counts.readingMinutes,
       extractionStatus = STATUS_COMPLETED,
       timestamp = System.currentTimeMillis()
     )

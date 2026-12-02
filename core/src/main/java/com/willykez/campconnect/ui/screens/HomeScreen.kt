@@ -192,42 +192,6 @@ fun HomeScreen(
       }
     }
 
-    if (user.status == AccountStatus.PENDING) {
-      item {
-        Card(
-          shape = RoundedCornerShape(12.dp),
-          colors = CardDefaults.cardColors(containerColor = WarmAmberLight),
-          modifier = Modifier.fillMaxWidth().testTag("pending_status_card")
-        ) {
-          Row(
-            modifier = Modifier.padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically
-          ) {
-            Icon(
-              imageVector = Icons.Default.AddAlert,
-              contentDescription = "Pending Approval",
-              tint = Color(0xFFB45309),
-              modifier = Modifier.size(24.dp)
-            )
-            Spacer(modifier = Modifier.width(12.dp))
-            Column {
-              Text(
-                text = viewModel.t("Guest Access • Account Pending Approval", "Ufikiaji wa Mgeni • Akaunti Inasubiri Idhini"),
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
-                color = Color(0xFF78350F)
-              )
-              Text(
-                text = "You have full access to view all timetables, announcements, study materials, and deadlines freely while waiting for verification.",
-                style = MaterialTheme.typography.bodySmall,
-                color = Color(0xFF92400E)
-              )
-            }
-          }
-        }
-      }
-    }
-
     item {
       OfflineBanner(
         isOffline = isOffline,

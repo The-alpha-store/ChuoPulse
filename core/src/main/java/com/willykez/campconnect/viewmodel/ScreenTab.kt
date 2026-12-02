@@ -10,5 +10,6 @@ enum class ScreenTab {
   PROFILE,
   ADMIN,
   NOTIFICATIONS,
-  REPORTS
+  REPORTS,
+  AI_KEY
 }

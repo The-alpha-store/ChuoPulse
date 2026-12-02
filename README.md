@@ -141,3 +141,21 @@ the app, in `.env` or in Git. The session is stored encrypted with the Android K
 Import a calendar file such as a Google Calendar export in the timetable assistant. Each event is a class, written as
 `CODE - Course name (Lecturer) | Venue`: the day comes from the weekly repeat rule (BYDAY) or the event's date, the times are the
 event's, and UTC times move to the calendar's own zone. Events with no course code are skipped and counted.
+
+## Assignment files
+
+An assignment's attached brief (question paper, PDF, Word, PowerPoint, Excel, image, zip; up to 25 MB) is uploaded to the private
+`assignments` bucket (`assignments/<uploader uid>/<file>`, migration `20261130000000_assignment_files_and_ai_keys.sql`) and saved on the
+assignment (`deadlines.attachment_path/name/size`). Everyone who can see the assignment can open the file; the phone downloads it with the
+other synced files, so it also opens offline. Replacing or removing the file, or deleting the assignment, queues the old file for cleanup.
+Assignments posted before this update have no file: edit them and attach it again.
+
+## AI (each person's own key)
+
+* Document summaries and the timetable assistant use a **real AI only**. The old on-phone "analyser" that produced a made-up summary is gone:
+  without a working key the document shows the reason and a Retry button.
+* Menu > **My AI key**: choose Gemini (free tier), Groq (free tier), OpenAI, Claude or OpenRouter, paste a key, and it is tested with the
+  provider before it is saved. It is stored **encrypted** in `user_ai_keys` (key derived from the project's service-role key), is never sent
+  back to any app, and is read only by the `ai-analyze` / `ai-timetable` functions. A person's own key is not metered.
+* The app manager's shared key (AI settings, or the `AI_API_KEY` secret) still works as a fallback, with its daily limit.
+* Deploy the new `ai-key` function (the Deploy backend workflow does).

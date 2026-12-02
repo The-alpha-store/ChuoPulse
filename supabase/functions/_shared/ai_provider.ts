@@ -14,6 +14,13 @@ export interface ModelCall {
   maxTokens?: number
 }
 
+// OpenAI and services that speak the same protocol.
+const OPENAI_COMPATIBLE: Record<string, string> = {
+  openai: 'https://api.openai.com/v1',
+  groq: 'https://api.groq.com/openai/v1',
+  openrouter: 'https://openrouter.ai/api/v1',
+}
+
 async function post(url: string, init: RequestInit): Promise<Response> {
   let last: Response | undefined
   for (let attempt = 0; attempt < 2; attempt++) {
@@ -45,6 +52,21 @@ export async function callModel(c: ModelCall): Promise<unknown> {
     const body = await r.json()
     return parseJson((body?.content ?? []).map((p: { text?: string }) => p.text ?? '').join(''))
   }
+  const compatible = OPENAI_COMPATIBLE[c.provider]
+  if (compatible) {
+    const r = await post(`${compatible}/chat/completions`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${c.key}` },
+      body: JSON.stringify({
+        model: c.model, temperature: 0.2, max_tokens: c.maxTokens ?? 1500,
+        messages: [{ role: 'user', content }],
+        ...(c.provider === 'openrouter' ? {} : { response_format: { type: 'json_object' } }),
+      }),
+    })
+    if (!r.ok) throw new ProviderError(await r.text(), r.status)
+    const body = await r.json()
+    return parseJson(body?.choices?.[0]?.message?.content ?? '')
+  }
   const r = await post(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(c.model)}:generateContent`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-goog-api-key': c.key },
@@ -68,8 +90,10 @@ export function providerErrorResponse(e: unknown): { status: number; error: stri
   const status = (e as { status?: number }).status ?? 0
   const message = String((e as Error).message ?? '')
   if (status === 401 || status === 403 || (status === 400 && message.includes('API key'))) return { status: 502, error: 'ai_key_rejected' }
+  if (status === 402) return { status: 502, error: 'ai_no_credit' }
+  if (status === 404) return { status: 502, error: 'ai_model_not_found' }
   if (status === 422) return { status: 422, error: 'ai_blocked' }
-  if (status === 429) return { status: 503, error: 'ai_busy' }
+  if (status === 429) return { status: 503, error: /quota|billing|credit|insufficient/i.test(message) ? 'ai_no_credit' : 'ai_busy' }
   if (status === 504) return { status: 504, error: 'ai_timeout' }
   return { status: 502, error: 'ai_failed' }
 }

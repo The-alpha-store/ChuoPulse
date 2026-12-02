@@ -32,7 +32,7 @@ object TimetableSource {
         when (ext) {
           in SHEETS -> TimetableText.fromSheets(OfficeReader.readSheets(temp, ext))
           in WORDS -> TimetableText.fromBlocks(OfficeReader.readWord(temp, ext))
-          in CALENDARS -> temp.readText().take(TimetableText.MAX_CHARS * 4)
+          in CALENDARS -> temp.readText().take(300_000)
           else -> ""
         }
       }.getOrDefault("")
